@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.thrm.employeemanagementapp.domain.model.AppCurrency
 import com.thrm.employeemanagementapp.domain.model.ThemeMode
@@ -28,6 +29,8 @@ interface AppPreferencesRepository {
     suspend fun setCurrency(currency: AppCurrency)
     suspend fun isInitialSeedDone(): Boolean
     suspend fun markInitialSeedDone()
+    suspend fun getSeedVersion(): Int
+    suspend fun setSeedVersion(version: Int)
 }
 
 class AppPreferencesRepositoryImpl(
@@ -63,9 +66,19 @@ class AppPreferencesRepositoryImpl(
         }
     }
 
+    override suspend fun getSeedVersion(): Int =
+        dataStore.data.first()[KEY_SEED_VERSION] ?: 0
+
+    override suspend fun setSeedVersion(version: Int) {
+        dataStore.edit { prefs ->
+            prefs[KEY_SEED_VERSION] = version
+        }
+    }
+
     private companion object {
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_CURRENCY_CODE = stringPreferencesKey("currency_code")
         val KEY_INITIAL_SEED_DONE = booleanPreferencesKey("initial_seed_done")
+        val KEY_SEED_VERSION = intPreferencesKey("seed_version")
     }
 }
