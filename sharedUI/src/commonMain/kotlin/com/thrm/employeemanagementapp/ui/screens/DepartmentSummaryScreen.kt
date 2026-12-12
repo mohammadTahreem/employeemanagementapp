@@ -94,7 +94,11 @@ fun DepartmentSummaryScreen(
                                     totalEmployees = uiState.totalEmployees,
                                     currency = currency,
                                 )
-                                res.onFailure { err ->
+                                res.onSuccess { msg ->
+                                    if (msg.isNotBlank() && msg.startsWith("Saved ")) {
+                                        onShowMessage(msg)
+                                    }
+                                }.onFailure { err ->
                                     onShowMessage(err.message ?: "PDF export failed")
                                 }
                             }

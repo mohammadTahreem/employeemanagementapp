@@ -255,7 +255,11 @@ fun EmployeeDetailScreen(
                         onClick = {
                             scope.launch {
                                 val res = pdfExporter.exportEmployeeProfile(emp, currency)
-                                res.onFailure { err ->
+                                res.onSuccess { msg ->
+                                    if (msg.isNotBlank() && msg.startsWith("Saved ")) {
+                                        snackbarHostState.showSnackbar(msg)
+                                    }
+                                }.onFailure { err ->
                                     snackbarHostState.showSnackbar(err.message ?: "PDF export failed")
                                 }
                             }
