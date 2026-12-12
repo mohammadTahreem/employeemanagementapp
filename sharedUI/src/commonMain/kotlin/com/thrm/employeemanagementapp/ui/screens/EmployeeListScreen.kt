@@ -131,19 +131,27 @@ fun EmployeeListScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Always-visible search bar + Filter & Sort buttons
+        // Always-visible single-line search bar + Filter & Sort buttons
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             OutlinedTextField(
                 value = uiState.searchQuery,
                 onValueChange = onSearchQueryChange,
-                placeholder = { Text("Search name, email, department") },
+                placeholder = {
+                    Text(
+                        text = "Search name, email, dept",
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 singleLine = true,
+                maxLines = 1,
                 leadingIcon = {
                     Icon(Icons.Outlined.Search, contentDescription = null)
                 },

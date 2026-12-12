@@ -2,8 +2,13 @@ package com.thrm.employeemanagementapp
 
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AttachMoney
@@ -36,10 +41,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import employeemanagementapp.sharedui.generated.resources.Res
+import employeemanagementapp.sharedui.generated.resources.app_logo
+import org.jetbrains.compose.resources.painterResource
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -157,14 +168,26 @@ private fun EmployeeManagementRoot(
                     topBar = {
                         TopAppBar(
                             title = {
-                                Text(
-                                    text = when (selectedTab) {
-                                        HomeTab.EMPLOYEES -> "Employees"
-                                        HomeTab.TOP_EARNERS -> "Top Earners"
-                                        HomeTab.DEPARTMENTS -> "Departments"
-                                    },
-                                    fontWeight = FontWeight.Bold,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Image(
+                                        painter = painterResource(Res.drawable.app_logo),
+                                        contentDescription = "App Logo",
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(RoundedCornerShape(7.dp)),
+                                    )
+                                    Text(
+                                        text = when (selectedTab) {
+                                            HomeTab.EMPLOYEES -> "Employees"
+                                            HomeTab.TOP_EARNERS -> "Top Earners"
+                                            HomeTab.DEPARTMENTS -> "Departments"
+                                        },
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
                             },
                             actions = {
                                 // Dynamic Currency Switcher (updates whole app)
