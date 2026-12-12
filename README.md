@@ -22,7 +22,7 @@ A **Kotlin Multiplatform (KMP)** & **Compose Multiplatform** mobile application 
 - Submit button disabled until all required fields are valid.
 - Enum-driven options (no hardcoded UI option lists): `Gender`, `Department`, `Skill`, `EmploymentType`.
 - **Fields:** Full Name (trimmed, min 3 chars, no duplicates), Email (lowercased before storing), Phone Number (normalized 10 digits), Address (4 visible lines, min 6 chars), Gender (RadioButton group), Department (ExposedDropdown), Skills (multi-select Checkboxes + scrollable ChipGroup), Employment Type (ExposedDropdown), Is Active (Switch, default ON), Joining Date (`DatePickerDialog` formatted `DD MMM YYYY`, non-future), Salary (numeric with dynamic currency prefix).
-- **Dynamic Currency:** Configured centrally in `AppCurrency` (defaulting to `$` / `USD`) and persisted in DataStore, with a TopAppBar switcher to change currency across all screens and PDF reports at once.
+- **Dynamic Currency:** Configured centrally in `AppCurrency` (defaulting to `$` / `USD` via `AppCurrency.DEFAULT` / `SettingsViewModel.setCurrency`) to update monetary formatting across all screens and PDF reports from one place.
 
 ### 2. Profile Image, Resume Upload & PDF Export
 - **Profile Image:** Bottom sheet offering **Take Photo (Camera)** and **Choose from Gallery** with runtime permissions on Android and `Info.plist` authorization checks on iOS. Displays an `80.dp` circular avatar with camera overlay; saved to app-private files (local file path stored in Room, no Base64).
