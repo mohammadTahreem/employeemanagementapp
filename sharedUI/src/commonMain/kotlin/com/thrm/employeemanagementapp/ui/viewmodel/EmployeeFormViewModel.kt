@@ -196,6 +196,12 @@ class EmployeeFormViewModel(
         _uiState.update { it.copy(resume = null) }
     }
 
+    fun onMediaError(message: String) {
+        viewModelScope.launch {
+            _events.emit(FormEvent.ShowMessage(message))
+        }
+    }
+
     fun onFieldBlurred(field: FormField) {
         updateAndValidate(markTouched = field) { it }
     }

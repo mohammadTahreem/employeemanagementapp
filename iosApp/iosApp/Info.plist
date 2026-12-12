@@ -4,5 +4,9 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Used to take employee profile photos.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Used to choose employee profile photos from your library.</string>
 </dict>
 </plist>
