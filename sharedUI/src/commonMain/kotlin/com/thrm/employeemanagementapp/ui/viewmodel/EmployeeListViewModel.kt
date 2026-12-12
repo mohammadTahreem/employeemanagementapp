@@ -9,14 +9,13 @@ import com.thrm.employeemanagementapp.domain.dsa.RecentlyViewedQueue
 import com.thrm.employeemanagementapp.domain.dsa.TopEarnersConfig
 import com.thrm.employeemanagementapp.domain.dsa.UndoDeleteStack
 import com.thrm.employeemanagementapp.domain.dsa.topNBySalary
-import com.thrm.employeemanagementapp.domain.model.ActiveFilter
 import com.thrm.employeemanagementapp.domain.model.Department
 import com.thrm.employeemanagementapp.domain.model.DepartmentSummary
 import com.thrm.employeemanagementapp.domain.model.Employee
-import com.thrm.employeemanagementapp.domain.model.EmploymentType
 import com.thrm.employeemanagementapp.domain.model.FilterState
 import com.thrm.employeemanagementapp.domain.model.SortOption
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -64,6 +63,14 @@ sealed interface ListEvent {
     data class ShowMessage(val message: String) : ListEvent
 }
 
+private data class PagedSlice(
+    val isInitialLoading: Boolean = true,
+    val items: List<Employee> = emptyList(),
+    val totalFilteredCount: Int = 0,
+    val hasMore: Boolean = false,
+    val isLoadingNextPage: Boolean = false,
+)
+
 @OptIn(FlowPreview::class)
 class EmployeeListViewModel(
     private val repository: EmployeeRepository,
@@ -78,16 +85,21 @@ class EmployeeListViewModel(
 
     private val _filterState = MutableStateFlow(FilterState())
     private val _sortOption = MutableStateFlow(SortOption.NAME_ASC)
-    private val _pageLimit = MutableStateFlow(PAGE_SIZE)
-    private val _isLoadingNextPage = MutableStateFlow(false)
+    private val _pagedSlice = MutableStateFlow(PagedSlice())
     private val _recentlyViewedIds = MutableStateFlow<List<Long>>(emptyList())
     private val _topN = MutableStateFlow(TopEarnersConfig.DEFAULT_TOP_N)
 
     private val _events = Channel<ListEvent>(Channel.BUFFERED)
     val events: Flow<ListEvent> = _events.receiveAsFlow()
 
+    private var pageLoadJob: Job? = null
+
     private val allEmployeesFlow = repository.observeAllEmployees()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val debouncedQueryFlow = _searchQuery
+        .debounce(SEARCH_DEBOUNCE_MS)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
 
     init {
         viewModelScope.launch {
@@ -99,71 +111,47 @@ class EmployeeListViewModel(
                 searchTrie.rebuild(list)
             }
         }
-    }
-
-    private val debouncedQueryFlow = _searchQuery
-        .debounce(SEARCH_DEBOUNCE_MS)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
-
-    private val queryAndFilterFlow = combine(
-        _searchQuery,
-        debouncedQueryFlow,
-        _filterState,
-        _sortOption,
-    ) { rawQuery, debouncedQuery, filter, sort ->
-        QueryParams(rawQuery, debouncedQuery, filter, sort)
+        viewModelScope.launch {
+            combine(
+                allEmployeesFlow,
+                debouncedQueryFlow,
+                _filterState,
+                _sortOption,
+            ) { _, query, filter, sort ->
+                Triple(query, filter, sort)
+            }.collect { (query, filter, sort) ->
+                loadFirstPage(query, filter, sort)
+            }
+        }
     }
 
     val uiState: StateFlow<EmployeeListUiState> = combine(
         allEmployeesFlow,
-        queryAndFilterFlow,
-        _pageLimit,
-        _isLoadingNextPage,
+        _pagedSlice,
+        _searchQuery,
+        debouncedQueryFlow,
         _recentlyViewedIds,
-    ) { allEmployees, params, pageLimit, loadingMore, recentIds ->
-        val trimmedQuery = params.debouncedQuery.trim()
-        val trieSuggestions = if (params.rawQuery.trim().isNotEmpty()) {
-            searchTrie.suggestTerms(params.rawQuery, limit = 6)
+    ) { allEmployees, paged, rawQuery, debouncedQuery, recentIds ->
+        val trieSuggestions = if (rawQuery.trim().isNotEmpty()) {
+            searchTrie.suggestTerms(rawQuery, limit = 6)
         } else {
             emptyList()
         }
-
-        val filtered = allEmployees.filter { emp ->
-            val matchesSearch = if (trimmedQuery.isEmpty()) {
-                true
-            } else {
-                emp.fullName.contains(trimmedQuery, ignoreCase = true) ||
-                    emp.email.contains(trimmedQuery, ignoreCase = true) ||
-                    emp.department.displayName.contains(trimmedQuery, ignoreCase = true)
-            }
-            matchesSearch && params.filter.matches(emp)
-        }
-
-        val sorted = when (params.sort) {
-            SortOption.NAME_ASC -> filtered.sortedBy { it.fullName.lowercase() }
-            SortOption.NAME_DESC -> filtered.sortedByDescending { it.fullName.lowercase() }
-            SortOption.JOINING_DATE_NEWEST -> filtered.sortedByDescending { it.joiningDateMillis }
-            SortOption.JOINING_DATE_OLDEST -> filtered.sortedBy { it.joiningDateMillis }
-            SortOption.SALARY_HIGH_LOW -> filtered.sortedByDescending { it.salary }
-            SortOption.SALARY_LOW_HIGH -> filtered.sortedBy { it.salary }
-        }
-
-        val paged = sorted.take(pageLimit)
         val byId = allEmployees.associateBy { it.id }
         val recentEmployees = recentIds.mapNotNull { byId[it] }
 
         EmployeeListUiState(
-            isInitialLoading = false,
-            employees = paged,
-            totalFilteredCount = sorted.size,
+            isInitialLoading = paged.isInitialLoading,
+            employees = paged.items,
+            totalFilteredCount = paged.totalFilteredCount,
             totalEmployeeCount = allEmployees.size,
-            searchQuery = params.rawQuery,
-            debouncedQuery = trimmedQuery,
+            searchQuery = rawQuery,
+            debouncedQuery = debouncedQuery.trim(),
             searchSuggestions = trieSuggestions,
-            filterState = params.filter,
-            sortOption = params.sort,
-            hasMorePages = sorted.size > paged.size,
-            isLoadingNextPage = loadingMore,
+            filterState = _filterState.value,
+            sortOption = _sortOption.value,
+            hasMorePages = paged.hasMore,
+            isLoadingNextPage = paged.isLoadingNextPage,
             recentlyViewedEmployees = recentEmployees,
         )
     }.stateIn(
@@ -221,12 +209,10 @@ class EmployeeListViewModel(
 
     fun onSearchQueryChange(query: String) {
         _searchQuery.value = query
-        _pageLimit.value = PAGE_SIZE
     }
 
     fun applyFilters(filterState: FilterState) {
         _filterState.value = filterState
-        _pageLimit.value = PAGE_SIZE
     }
 
     fun previewMatchCount(candidateFilter: FilterState): Int {
@@ -243,15 +229,9 @@ class EmployeeListViewModel(
         }
     }
 
-    fun clearAllFilters() {
-        _filterState.value = FilterState()
-        _pageLimit.value = PAGE_SIZE
-    }
-
     fun clearSearchAndFilters() {
         _searchQuery.value = ""
         _filterState.value = FilterState()
-        _pageLimit.value = PAGE_SIZE
     }
 
     fun onSortOptionSelected(sortOption: SortOption) {
@@ -259,13 +239,31 @@ class EmployeeListViewModel(
     }
 
     fun loadNextPage() {
-        val currentState = uiState.value
-        if (_isLoadingNextPage.value || !currentState.hasMorePages) return
-        viewModelScope.launch {
-            _isLoadingNextPage.value = true
-            delay(180)
-            _pageLimit.update { it + PAGE_SIZE }
-            _isLoadingNextPage.value = false
+        val current = _pagedSlice.value
+        if (current.isLoadingNextPage || !current.hasMore) return
+        val cursor = current.items.lastOrNull() ?: return
+
+        pageLoadJob?.cancel()
+        pageLoadJob = viewModelScope.launch {
+            _pagedSlice.update { it.copy(isLoadingNextPage = true) }
+            delay(PAGE_LOAD_INDICATOR_DELAY_MS)
+            val page = repository.getEmployeesPageByCursor(
+                query = debouncedQueryFlow.value,
+                filterState = _filterState.value,
+                sortOption = _sortOption.value,
+                cursorEmployee = cursor,
+                limit = PAGE_SIZE,
+            )
+            _pagedSlice.update { latest ->
+                val existingIds = latest.items.mapTo(HashSet()) { it.id }
+                val merged = latest.items + page.items.filter { it.id !in existingIds }
+                latest.copy(
+                    items = merged,
+                    totalFilteredCount = page.totalFilteredCount,
+                    hasMore = page.hasMore,
+                    isLoadingNextPage = false,
+                )
+            }
         }
     }
 
@@ -302,15 +300,33 @@ class EmployeeListViewModel(
         _topN.update { (it - 1).coerceAtLeast(TopEarnersConfig.MIN_TOP_N) }
     }
 
-    private data class QueryParams(
-        val rawQuery: String,
-        val debouncedQuery: String,
-        val filter: FilterState,
-        val sort: SortOption,
-    )
+    private fun loadFirstPage(
+        query: String,
+        filterState: FilterState,
+        sortOption: SortOption,
+    ) {
+        pageLoadJob?.cancel()
+        pageLoadJob = viewModelScope.launch {
+            val page = repository.getEmployeesPageByCursor(
+                query = query,
+                filterState = filterState,
+                sortOption = sortOption,
+                cursorEmployee = null,
+                limit = PAGE_SIZE,
+            )
+            _pagedSlice.value = PagedSlice(
+                isInitialLoading = false,
+                items = page.items,
+                totalFilteredCount = page.totalFilteredCount,
+                hasMore = page.hasMore,
+                isLoadingNextPage = false,
+            )
+        }
+    }
 
     companion object {
         const val PAGE_SIZE = 20
         const val SEARCH_DEBOUNCE_MS = 250L
+        const val PAGE_LOAD_INDICATOR_DELAY_MS = 450L
     }
 }

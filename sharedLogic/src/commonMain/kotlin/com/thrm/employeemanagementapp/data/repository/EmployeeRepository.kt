@@ -4,11 +4,14 @@ import com.thrm.employeemanagementapp.data.db.EmployeeDao
 import com.thrm.employeemanagementapp.data.db.toDomain
 import com.thrm.employeemanagementapp.data.db.toEntity
 import com.thrm.employeemanagementapp.data.prefs.AppPreferencesRepository
+import com.thrm.employeemanagementapp.domain.model.ActiveFilter
 import com.thrm.employeemanagementapp.domain.model.Department
 import com.thrm.employeemanagementapp.domain.model.Employee
 import com.thrm.employeemanagementapp.domain.model.EmploymentType
+import com.thrm.employeemanagementapp.domain.model.FilterState
 import com.thrm.employeemanagementapp.domain.model.Gender
 import com.thrm.employeemanagementapp.domain.model.Skill
+import com.thrm.employeemanagementapp.domain.model.SortOption
 import com.thrm.employeemanagementapp.domain.time.TimeProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -17,11 +20,24 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
+data class EmployeeCursorPage(
+    val items: List<Employee>,
+    val totalFilteredCount: Int,
+    val hasMore: Boolean,
+)
+
 interface EmployeeRepository {
     fun observeAllEmployees(): Flow<List<Employee>>
     fun observeEmployeeById(id: Long): Flow<Employee?>
     suspend fun getAllEmployeesOnce(): List<Employee>
     suspend fun getEmployeesPage(limit: Int, offset: Int): List<Employee>
+    suspend fun getEmployeesPageByCursor(
+        query: String,
+        filterState: FilterState,
+        sortOption: SortOption,
+        cursorEmployee: Employee?,
+        limit: Int,
+    ): EmployeeCursorPage
     suspend fun getEmployeeByIdOnce(id: Long): Employee?
     suspend fun insertEmployee(employee: Employee): Long
     suspend fun updateEmployee(employee: Employee)
@@ -53,6 +69,117 @@ class EmployeeRepositoryImpl(
         withContext(Dispatchers.IO) {
             dao.getEmployeesPage(limit, offset).map { it.toDomain() }
         }
+
+    override suspend fun getEmployeesPageByCursor(
+        query: String,
+        filterState: FilterState,
+        sortOption: SortOption,
+        cursorEmployee: Employee?,
+        limit: Int,
+    ): EmployeeCursorPage = withContext(Dispatchers.IO) {
+        val trimmedQuery = query.trim()
+        val activeInt = when (filterState.activeFilter) {
+            ActiveFilter.ALL -> -1
+            ActiveFilter.ACTIVE -> 1
+            ActiveFilter.INACTIVE -> 0
+        }
+        val empTypeName = filterState.employmentType?.name
+        val hasDepts = if (filterState.departments.isEmpty()) 0 else 1
+        val deptNames = if (filterState.departments.isEmpty()) {
+            listOf("")
+        } else {
+            filterState.departments.map { it.name }
+        }
+
+        val totalCount = dao.countFilteredEmployees(
+            query = trimmedQuery,
+            activeFilter = activeInt,
+            employmentType = empTypeName,
+            hasDeptFilter = hasDepts,
+            departments = deptNames,
+        )
+
+        val isFirstPage = if (cursorEmployee == null) 1 else 0
+        val cursorId = cursorEmployee?.id ?: 0L
+        val fetchLimit = limit + 1
+
+        val rawPage = when (sortOption) {
+            SortOption.NAME_ASC -> dao.getPageCursorNameAsc(
+                query = trimmedQuery,
+                activeFilter = activeInt,
+                employmentType = empTypeName,
+                hasDeptFilter = hasDepts,
+                departments = deptNames,
+                isFirstPage = isFirstPage,
+                cursorName = cursorEmployee?.fullName ?: "",
+                cursorId = cursorId,
+                limit = fetchLimit,
+            )
+            SortOption.NAME_DESC -> dao.getPageCursorNameDesc(
+                query = trimmedQuery,
+                activeFilter = activeInt,
+                employmentType = empTypeName,
+                hasDeptFilter = hasDepts,
+                departments = deptNames,
+                isFirstPage = isFirstPage,
+                cursorName = cursorEmployee?.fullName ?: "",
+                cursorId = cursorId,
+                limit = fetchLimit,
+            )
+            SortOption.JOINING_DATE_NEWEST -> dao.getPageCursorDateDesc(
+                query = trimmedQuery,
+                activeFilter = activeInt,
+                employmentType = empTypeName,
+                hasDeptFilter = hasDepts,
+                departments = deptNames,
+                isFirstPage = isFirstPage,
+                cursorDate = cursorEmployee?.joiningDateMillis ?: 0L,
+                cursorId = cursorId,
+                limit = fetchLimit,
+            )
+            SortOption.JOINING_DATE_OLDEST -> dao.getPageCursorDateAsc(
+                query = trimmedQuery,
+                activeFilter = activeInt,
+                employmentType = empTypeName,
+                hasDeptFilter = hasDepts,
+                departments = deptNames,
+                isFirstPage = isFirstPage,
+                cursorDate = cursorEmployee?.joiningDateMillis ?: 0L,
+                cursorId = cursorId,
+                limit = fetchLimit,
+            )
+            SortOption.SALARY_HIGH_LOW -> dao.getPageCursorSalaryDesc(
+                query = trimmedQuery,
+                activeFilter = activeInt,
+                employmentType = empTypeName,
+                hasDeptFilter = hasDepts,
+                departments = deptNames,
+                isFirstPage = isFirstPage,
+                cursorSalary = cursorEmployee?.salary ?: 0.0,
+                cursorId = cursorId,
+                limit = fetchLimit,
+            )
+            SortOption.SALARY_LOW_HIGH -> dao.getPageCursorSalaryAsc(
+                query = trimmedQuery,
+                activeFilter = activeInt,
+                employmentType = empTypeName,
+                hasDeptFilter = hasDepts,
+                departments = deptNames,
+                isFirstPage = isFirstPage,
+                cursorSalary = cursorEmployee?.salary ?: 0.0,
+                cursorId = cursorId,
+                limit = fetchLimit,
+            )
+        }
+
+        val hasMore = rawPage.size > limit
+        val items = rawPage.take(limit).map { it.toDomain() }
+        EmployeeCursorPage(
+            items = items,
+            totalFilteredCount = totalCount,
+            hasMore = hasMore,
+        )
+    }
 
     override suspend fun getEmployeeByIdOnce(id: Long): Employee? = withContext(Dispatchers.IO) {
         dao.getEmployeeByIdOnce(id)?.toDomain()

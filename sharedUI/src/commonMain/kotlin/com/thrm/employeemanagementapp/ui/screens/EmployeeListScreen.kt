@@ -4,8 +4,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -132,7 +136,7 @@ fun EmployeeListScreen(
         derivedStateOf {
             val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             val totalItems = listState.layoutInfo.totalItemsCount
-            totalItems > 0 && lastVisible >= totalItems - 3
+            totalItems > 0 && lastVisible >= totalItems - 1
         }
     }
 
@@ -308,30 +312,49 @@ fun EmployeeListScreen(
                     items = uiState.employees,
                     key = { it.id },
                 ) { employee ->
-                    EmployeeListCard(
-                        employee = employee,
-                        searchQuery = uiState.debouncedQuery,
-                        currency = currency,
-                        themeMode = themeMode,
-                        sharedTransitionScope = sharedTransitionScope,
-                        animatedVisibilityScope = animatedVisibilityScope,
-                        onClick = { onEmployeeClick(employee.id) },
-                        onEdit = { onEditEmployee(employee.id) },
-                        onDelete = { pendingDeleteEmployee = employee },
+                    val visibleState = remember(employee.id) {
+                        MutableTransitionState(false).apply { targetState = true }
+                    }
+                    AnimatedVisibility(
+                        visibleState = visibleState,
+                        enter = fadeIn(tween(240)) + slideInVertically(tween(240)) { it / 6 },
+                        exit = fadeOut(tween(180)) + shrinkVertically(tween(180)),
                         modifier = Modifier.animateItem(),
-                    )
+                    ) {
+                        EmployeeListCard(
+                            employee = employee,
+                            searchQuery = uiState.debouncedQuery,
+                            currency = currency,
+                            themeMode = themeMode,
+                            sharedTransitionScope = sharedTransitionScope,
+                            animatedVisibilityScope = animatedVisibilityScope,
+                            onClick = { onEmployeeClick(employee.id) },
+                            onEdit = { onEditEmployee(employee.id) },
+                            onDelete = { pendingDeleteEmployee = employee },
+                        )
+                    }
                 }
 
                 if (uiState.isLoadingNextPage || uiState.hasMorePages) {
                     item(key = "pagination_footer") {
-                        Box(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 16.dp),
-                            contentAlignment = Alignment.Center,
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             if (uiState.isLoadingNextPage) {
-                                CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    strokeWidth = 2.5.dp,
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = "Loading more employees...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             } else {
                                 OutlinedButton(onClick = onLoadNextPage) {
                                     Text("Load More")
