@@ -1,5 +1,6 @@
 package com.thrm.employeemanagementapp.ui.screens
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,6 +67,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +89,7 @@ import com.thrm.employeemanagementapp.ui.components.EmployeeAvatar
 import com.thrm.employeemanagementapp.ui.viewmodel.EmployeeFormUiState
 import com.thrm.employeemanagementapp.ui.viewmodel.EmployeeFormViewModel
 import com.thrm.employeemanagementapp.ui.viewmodel.FormEvent
+import kotlinx.coroutines.launch
 import kotlin.time.Clock
 
 @Composable
@@ -117,6 +120,8 @@ fun EmployeeFormScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
     var showPhotoSheet by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
 
@@ -128,7 +133,16 @@ fun EmployeeFormScreen(
         viewModel.events.collect { event ->
             when (event) {
                 is FormEvent.Saved -> onSaved(event.employeeId, event.isEdit)
-                is FormEvent.ShowMessage -> snackbarHostState.showSnackbar(event.message)
+                is FormEvent.ShowMessage -> {
+                    scope.launch { snackbarHostState.showSnackbar(event.message) }
+                }
+                is FormEvent.DuplicateDetected -> {
+                    scope.launch { scrollState.animateScrollTo(0) }
+                    scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar(event.message)
+                    }
+                }
             }
         }
     }
@@ -167,6 +181,7 @@ fun EmployeeFormScreen(
                 uiState = uiState,
                 currency = currency,
                 viewModel = viewModel,
+                scrollState = scrollState,
                 onAvatarClick = { showPhotoSheet = true },
                 onDateClick = { showDatePicker = true },
                 onPickResumeClick = onPickResumeClick,
@@ -259,13 +274,12 @@ private fun EmployeeFormContent(
     uiState: EmployeeFormUiState,
     currency: AppCurrency,
     viewModel: EmployeeFormViewModel,
+    scrollState: ScrollState,
     onAvatarClick: () -> Unit,
     onDateClick: () -> Unit,
     onPickResumeClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scrollState = rememberScrollState()
-
     Column(
         modifier = modifier
             .verticalScroll(scrollState)

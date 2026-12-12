@@ -72,6 +72,7 @@ data class EmployeeFormUiState(
 sealed interface FormEvent {
     data class Saved(val employeeId: Long, val isEdit: Boolean) : FormEvent
     data class ShowMessage(val message: String) : FormEvent
+    data class DuplicateDetected(val message: String) : FormEvent
 }
 
 class EmployeeFormViewModel(
@@ -256,6 +257,12 @@ class EmployeeFormViewModel(
                         ),
                     )
                 }
+                val fields = buildList {
+                    if (duplicate.duplicateName) add("name")
+                    if (duplicate.duplicateEmail) add("email")
+                    if (duplicate.duplicatePhone) add("phone number")
+                }.joinToString(", ")
+                _events.emit(FormEvent.DuplicateDetected("Duplicate employee: $fields already exists"))
                 return@launch
             }
 
