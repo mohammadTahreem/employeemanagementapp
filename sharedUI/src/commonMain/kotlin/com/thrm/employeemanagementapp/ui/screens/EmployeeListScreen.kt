@@ -93,6 +93,7 @@ import com.thrm.employeemanagementapp.ui.viewmodel.EmployeeListUiState
 @Composable
 fun EmployeeListScreen(
     uiState: EmployeeListUiState,
+    searchQuery: String,
     currency: AppCurrency,
     themeMode: ThemeMode,
     sharedTransitionScope: SharedTransitionScope,
@@ -140,7 +141,7 @@ fun EmployeeListScreen(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             OutlinedTextField(
-                value = uiState.searchQuery,
+                value = searchQuery,
                 onValueChange = onSearchQueryChange,
                 placeholder = {
                     Text(
@@ -156,7 +157,7 @@ fun EmployeeListScreen(
                     Icon(Icons.Outlined.Search, contentDescription = null)
                 },
                 trailingIcon = {
-                    if (uiState.searchQuery.isNotEmpty()) {
+                    if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { onSearchQueryChange("") }) {
                             Icon(Icons.Outlined.Close, contentDescription = "Clear search")
                         }

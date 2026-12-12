@@ -127,6 +127,7 @@ private fun EmployeeManagementRoot(
         ) {
             composable<MainRoute> {
                 val listState by listViewModel.uiState.collectAsStateWithLifecycle()
+                val searchQuery by listViewModel.searchQuery.collectAsStateWithLifecycle()
                 val topEarnersState by listViewModel.topEarnersState.collectAsStateWithLifecycle()
                 val deptSummaryState by listViewModel.departmentSummaryState.collectAsStateWithLifecycle()
 
@@ -290,6 +291,7 @@ private fun EmployeeManagementRoot(
                         HomeTab.EMPLOYEES -> {
                             EmployeeListScreen(
                                 uiState = listState,
+                                searchQuery = searchQuery,
                                 currency = currency,
                                 themeMode = themeMode,
                                 sharedTransitionScope = this@SharedTransitionLayout,
