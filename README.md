@@ -84,5 +84,5 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer ./gradlew :sharedUI:lin
 
 - **GitHub Repository:** https://github.com/mohammadTahreem/employeemanagementapp
 - **Android Debug APK (v1.0.0):** https://github.com/mohammadTahreem/employeemanagementapp/releases/tag/v1.0.0
-- **Android Screen Recording:** *(Add link after recording)*
-- **iOS Screen Recording:** *(Add link after recording)*
+- **Android Screen Recording:** https://drive.google.com/file/d/1RfRaUtJJc5Ot6dkA4rqyQ9Kjo2qmNTiE/view?usp=sharing
+- **iOS Screen Recording:** https://drive.google.com/file/d/1TceOj2WAp8RULiCsTy94v4OuJovPfAFD/view?usp=sharing
