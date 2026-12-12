@@ -4,29 +4,34 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.AttachMoney
+import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.Business
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -104,7 +109,6 @@ fun App() {
             themeMode = themeMode,
             currency = currency,
             onThemeModeSelected = settingsViewModel::setThemeMode,
-            onCurrencySelected = settingsViewModel::setCurrency,
         )
     }
 }
@@ -115,7 +119,6 @@ private fun EmployeeManagementRoot(
     themeMode: ThemeMode,
     currency: AppCurrency,
     onThemeModeSelected: (ThemeMode) -> Unit,
-    onCurrencySelected: (AppCurrency) -> Unit,
 ) {
     val navController = rememberNavController()
     val listViewModel: EmployeeListViewModel = koinViewModel()
@@ -132,8 +135,7 @@ private fun EmployeeManagementRoot(
                 val deptSummaryState by listViewModel.departmentSummaryState.collectAsStateWithLifecycle()
 
                 var selectedTab by rememberSaveable { mutableStateOf(HomeTab.EMPLOYEES) }
-                var showCurrencyMenu by remember { mutableStateOf(false) }
-                var showThemeMenu by remember { mutableStateOf(false) }
+                var showAppearanceSheet by remember { mutableStateOf(false) }
 
                 val snackbarHostState = remember { SnackbarHostState() }
                 val scope = rememberCoroutineScope()
@@ -191,66 +193,18 @@ private fun EmployeeManagementRoot(
                                 }
                             },
                             actions = {
-                                // Dynamic Currency Switcher (updates whole app)
-                                Box {
-                                    IconButton(onClick = { showCurrencyMenu = true }) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.AttachMoney,
-                                            contentDescription = "Change currency",
-                                        )
-                                    }
-                                    DropdownMenu(
-                                        expanded = showCurrencyMenu,
-                                        onDismissRequest = { showCurrencyMenu = false },
-                                    ) {
-                                        AppCurrency.entries.forEach { option ->
-                                            DropdownMenuItem(
-                                                text = { Text(option.displayName) },
-                                                leadingIcon = {
-                                                    if (option == currency) {
-                                                        Icon(Icons.Outlined.Check, contentDescription = null)
-                                                    }
-                                                },
-                                                onClick = {
-                                                    onCurrencySelected(option)
-                                                    showCurrencyMenu = false
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-
-                                // Dark Mode / Theme Switcher
-                                Box {
-                                    IconButton(onClick = { showThemeMenu = true }) {
-                                        Icon(
-                                            imageVector = if (themeMode == ThemeMode.DARK) {
-                                                Icons.Outlined.DarkMode
-                                            } else {
-                                                Icons.Outlined.LightMode
-                                            },
-                                            contentDescription = "Theme mode",
-                                        )
-                                    }
-                                    DropdownMenu(
-                                        expanded = showThemeMenu,
-                                        onDismissRequest = { showThemeMenu = false },
-                                    ) {
-                                        ThemeMode.entries.forEach { mode ->
-                                            DropdownMenuItem(
-                                                text = { Text("Theme: ${mode.displayName}") },
-                                                leadingIcon = {
-                                                    if (mode == themeMode) {
-                                                        Icon(Icons.Outlined.Check, contentDescription = null)
-                                                    }
-                                                },
-                                                onClick = {
-                                                    onThemeModeSelected(mode)
-                                                    showThemeMenu = false
-                                                },
-                                            )
-                                        }
-                                    }
+                                FilledTonalIconButton(
+                                    onClick = { showAppearanceSheet = true },
+                                    modifier = Modifier.padding(end = 8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = when (themeMode) {
+                                            ThemeMode.SYSTEM -> Icons.Outlined.BrightnessAuto
+                                            ThemeMode.LIGHT -> Icons.Outlined.LightMode
+                                            ThemeMode.DARK -> Icons.Outlined.DarkMode
+                                        },
+                                        contentDescription = "Appearance",
+                                    )
                                 }
                             },
                         )
@@ -338,6 +292,57 @@ private fun EmployeeManagementRoot(
                                 },
                                 modifier = Modifier.padding(innerPadding),
                             )
+                        }
+                    }
+                }
+
+                if (showAppearanceSheet) {
+                    ModalBottomSheet(onDismissRequest = { showAppearanceSheet = false }) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp)
+                                .padding(bottom = 28.dp),
+                        ) {
+                            Text(
+                                text = "Appearance",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Choose how the app looks on this device",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                ThemeMode.entries.forEachIndexed { index, mode ->
+                                    SegmentedButton(
+                                        selected = mode == themeMode,
+                                        onClick = { onThemeModeSelected(mode) },
+                                        shape = SegmentedButtonDefaults.itemShape(
+                                            index = index,
+                                            count = ThemeMode.entries.size,
+                                        ),
+                                        icon = {
+                                            SegmentedButtonDefaults.Icon(active = mode == themeMode) {
+                                                Icon(
+                                                    imageVector = when (mode) {
+                                                        ThemeMode.SYSTEM -> Icons.Outlined.BrightnessAuto
+                                                        ThemeMode.LIGHT -> Icons.Outlined.LightMode
+                                                        ThemeMode.DARK -> Icons.Outlined.DarkMode
+                                                    },
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                        },
+                                    ) {
+                                        Text(mode.displayName)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
