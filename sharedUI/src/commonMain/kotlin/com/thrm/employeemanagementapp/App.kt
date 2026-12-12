@@ -75,6 +75,7 @@ import com.thrm.employeemanagementapp.ui.viewmodel.EmployeeFormViewModel
 import com.thrm.employeemanagementapp.ui.viewmodel.EmployeeListViewModel
 import com.thrm.employeemanagementapp.ui.viewmodel.ListEvent
 import com.thrm.employeemanagementapp.ui.viewmodel.SettingsViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -141,26 +142,30 @@ private fun EmployeeManagementRoot(
                 val scope = rememberCoroutineScope()
 
                 LaunchedEffect(listViewModel) {
+                    var activeSnackbarJob: Job? = null
                     listViewModel.events.collect { event ->
-                        when (event) {
-                            is ListEvent.ShowUndoDelete -> {
-                                snackbarHostState.currentSnackbarData?.dismiss()
-                                val dismissJob = scope.launch {
-                                    delay(UndoDeleteStack.UNDO_SNACKBAR_DURATION_MS)
-                                    snackbarHostState.currentSnackbarData?.dismiss()
+                        activeSnackbarJob?.cancel()
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        activeSnackbarJob = scope.launch {
+                            when (event) {
+                                is ListEvent.ShowUndoDelete -> {
+                                    val dismissJob = launch {
+                                        delay(UndoDeleteStack.UNDO_SNACKBAR_DURATION_MS)
+                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                    }
+                                    val result = snackbarHostState.showSnackbar(
+                                        message = "Deleted ${event.deletedEmployeeName}",
+                                        actionLabel = "Undo",
+                                        duration = SnackbarDuration.Indefinite,
+                                    )
+                                    dismissJob.cancel()
+                                    if (result == SnackbarResult.ActionPerformed) {
+                                        listViewModel.undoLastDelete()
+                                    }
                                 }
-                                val result = snackbarHostState.showSnackbar(
-                                    message = "Deleted ${event.deletedEmployeeName}",
-                                    actionLabel = "Undo",
-                                    duration = SnackbarDuration.Indefinite,
-                                )
-                                dismissJob.cancel()
-                                if (result == SnackbarResult.ActionPerformed) {
-                                    listViewModel.undoLastDelete()
+                                is ListEvent.ShowMessage -> {
+                                    snackbarHostState.showSnackbar(event.message)
                                 }
-                            }
-                            is ListEvent.ShowMessage -> {
-                                snackbarHostState.showSnackbar(event.message)
                             }
                         }
                     }
@@ -251,10 +256,8 @@ private fun EmployeeManagementRoot(
                                 sharedTransitionScope = this@SharedTransitionLayout,
                                 animatedVisibilityScope = this@composable,
                                 onSearchQueryChange = listViewModel::onSearchQueryChange,
-                                onToggleDepartmentFilter = listViewModel::onToggleDepartmentFilter,
-                                onActiveFilterChange = listViewModel::onActiveFilterChange,
-                                onEmploymentTypeFilterChange = listViewModel::onEmploymentTypeFilterChange,
-                                onClearAllFilters = listViewModel::clearAllFilters,
+                                onApplyFilters = listViewModel::applyFilters,
+                                previewMatchCount = listViewModel::previewMatchCount,
                                 onClearSearchAndFilters = listViewModel::clearSearchAndFilters,
                                 onSortOptionSelected = listViewModel::onSortOptionSelected,
                                 onLoadNextPage = listViewModel::loadNextPage,

@@ -17,16 +17,16 @@ import com.thrm.employeemanagementapp.domain.model.EmploymentType
 import com.thrm.employeemanagementapp.domain.model.FilterState
 import com.thrm.employeemanagementapp.domain.model.SortOption
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -83,8 +83,8 @@ class EmployeeListViewModel(
     private val _recentlyViewedIds = MutableStateFlow<List<Long>>(emptyList())
     private val _topN = MutableStateFlow(TopEarnersConfig.DEFAULT_TOP_N)
 
-    private val _events = MutableSharedFlow<ListEvent>()
-    val events: SharedFlow<ListEvent> = _events.asSharedFlow()
+    private val _events = Channel<ListEvent>(Channel.BUFFERED)
+    val events: Flow<ListEvent> = _events.receiveAsFlow()
 
     private val allEmployeesFlow = repository.observeAllEmployees()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -224,26 +224,23 @@ class EmployeeListViewModel(
         _pageLimit.value = PAGE_SIZE
     }
 
-    fun onToggleDepartmentFilter(department: Department) {
-        _filterState.update { state ->
-            val next = if (department in state.departments) {
-                state.departments - department
+    fun applyFilters(filterState: FilterState) {
+        _filterState.value = filterState
+        _pageLimit.value = PAGE_SIZE
+    }
+
+    fun previewMatchCount(candidateFilter: FilterState): Int {
+        val trimmedQuery = debouncedQueryFlow.value.trim()
+        return allEmployeesFlow.value.count { emp ->
+            val matchesSearch = if (trimmedQuery.isEmpty()) {
+                true
             } else {
-                state.departments + department
+                emp.fullName.contains(trimmedQuery, ignoreCase = true) ||
+                    emp.email.contains(trimmedQuery, ignoreCase = true) ||
+                    emp.department.displayName.contains(trimmedQuery, ignoreCase = true)
             }
-            state.copy(departments = next)
+            matchesSearch && candidateFilter.matches(emp)
         }
-        _pageLimit.value = PAGE_SIZE
-    }
-
-    fun onActiveFilterChange(activeFilter: ActiveFilter) {
-        _filterState.update { it.copy(activeFilter = activeFilter) }
-        _pageLimit.value = PAGE_SIZE
-    }
-
-    fun onEmploymentTypeFilterChange(type: EmploymentType?) {
-        _filterState.update { it.copy(employmentType = type) }
-        _pageLimit.value = PAGE_SIZE
     }
 
     fun clearAllFilters() {
@@ -284,7 +281,7 @@ class EmployeeListViewModel(
             recentlyViewedQueue.remove(employee.id)
             _recentlyViewedIds.value = recentlyViewedQueue.items()
             undoDeleteStack.push(employee)
-            _events.emit(ListEvent.ShowUndoDelete(employee.fullName))
+            _events.send(ListEvent.ShowUndoDelete(employee.fullName))
         }
     }
 
@@ -293,7 +290,7 @@ class EmployeeListViewModel(
         viewModelScope.launch {
             val restoredId = repository.insertEmployee(employee)
             duplicateIndex.onInsert(employee.copy(id = restoredId))
-            _events.emit(ListEvent.ShowMessage("Restored ${employee.fullName}"))
+            _events.send(ListEvent.ShowMessage("Restored ${employee.fullName}"))
         }
     }
 

@@ -81,6 +81,7 @@ import com.thrm.employeemanagementapp.domain.model.AppCurrency
 import com.thrm.employeemanagementapp.domain.model.Department
 import com.thrm.employeemanagementapp.domain.model.Employee
 import com.thrm.employeemanagementapp.domain.model.EmploymentType
+import com.thrm.employeemanagementapp.domain.model.FilterState
 import com.thrm.employeemanagementapp.domain.model.Formatters
 import com.thrm.employeemanagementapp.domain.model.SortOption
 import com.thrm.employeemanagementapp.domain.model.ThemeMode
@@ -99,10 +100,8 @@ fun EmployeeListScreen(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     onSearchQueryChange: (String) -> Unit,
-    onToggleDepartmentFilter: (Department) -> Unit,
-    onActiveFilterChange: (ActiveFilter) -> Unit,
-    onEmploymentTypeFilterChange: (EmploymentType?) -> Unit,
-    onClearAllFilters: () -> Unit,
+    onApplyFilters: (FilterState) -> Unit,
+    previewMatchCount: (FilterState) -> Int,
     onClearSearchAndFilters: () -> Unit,
     onSortOptionSelected: (SortOption) -> Unit,
     onLoadNextPage: () -> Unit,
@@ -307,24 +306,18 @@ fun EmployeeListScreen(
                     items = uiState.employees,
                     key = { it.id },
                 ) { employee ->
-                    AnimatedVisibility(
-                        visible = true,
-                        enter = fadeIn(),
-                        exit = fadeOut(),
+                    EmployeeListCard(
+                        employee = employee,
+                        searchQuery = uiState.debouncedQuery,
+                        currency = currency,
+                        themeMode = themeMode,
+                        sharedTransitionScope = sharedTransitionScope,
+                        animatedVisibilityScope = animatedVisibilityScope,
+                        onClick = { onEmployeeClick(employee.id) },
+                        onEdit = { onEditEmployee(employee.id) },
+                        onDelete = { pendingDeleteEmployee = employee },
                         modifier = Modifier.animateItem(),
-                    ) {
-                        EmployeeListCard(
-                            employee = employee,
-                            searchQuery = uiState.debouncedQuery,
-                            currency = currency,
-                            themeMode = themeMode,
-                            sharedTransitionScope = sharedTransitionScope,
-                            animatedVisibilityScope = animatedVisibilityScope,
-                            onClick = { onEmployeeClick(employee.id) },
-                            onEdit = { onEditEmployee(employee.id) },
-                            onDelete = { pendingDeleteEmployee = employee },
-                        )
-                    }
+                    )
                 }
 
                 if (uiState.isLoadingNextPage || uiState.hasMorePages) {
@@ -351,11 +344,14 @@ fun EmployeeListScreen(
 
     if (showFilterSheet) {
         FilterBottomSheet(
-            uiState = uiState,
-            onToggleDepartment = onToggleDepartmentFilter,
-            onActiveFilterChange = onActiveFilterChange,
-            onEmploymentTypeChange = onEmploymentTypeFilterChange,
-            onClearAll = onClearAllFilters,
+            initialFilter = uiState.filterState,
+            debouncedQuery = uiState.debouncedQuery,
+            totalEmployeeCount = uiState.totalEmployeeCount,
+            previewMatchCount = previewMatchCount,
+            onApply = { committed ->
+                onApplyFilters(committed)
+                showFilterSheet = false
+            },
             onDismiss = { showFilterSheet = false },
         )
     }
@@ -398,6 +394,7 @@ private fun EmployeeListCard(
     onClick: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var showContextMenu by remember { mutableStateOf(false) }
     val isDark = when (themeMode) {
@@ -408,7 +405,7 @@ private fun EmployeeListCard(
     val highlightBg = MaterialTheme.colorScheme.tertiaryContainer
     val highlightFg = MaterialTheme.colorScheme.onTertiaryContainer
 
-    Box {
+    Box(modifier = modifier) {
         Card(
             shape = RoundedCornerShape(16.dp),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
@@ -619,13 +616,18 @@ fun ActiveStatusPill(isActive: Boolean, isDark: Boolean) {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun FilterBottomSheet(
-    uiState: EmployeeListUiState,
-    onToggleDepartment: (Department) -> Unit,
-    onActiveFilterChange: (ActiveFilter) -> Unit,
-    onEmploymentTypeChange: (EmploymentType?) -> Unit,
-    onClearAll: () -> Unit,
+    initialFilter: FilterState,
+    debouncedQuery: String,
+    totalEmployeeCount: Int,
+    previewMatchCount: (FilterState) -> Int,
+    onApply: (FilterState) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var draftFilter by remember { mutableStateOf(initialFilter) }
+    val matchCount = remember(draftFilter, debouncedQuery, totalEmployeeCount) {
+        previewMatchCount(draftFilter)
+    }
+
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -645,8 +647,8 @@ private fun FilterBottomSheet(
                     fontWeight = FontWeight.Bold,
                 )
                 TextButton(
-                    onClick = onClearAll,
-                    enabled = uiState.filterState.hasActiveFilters,
+                    onClick = { draftFilter = FilterState() },
+                    enabled = draftFilter.hasActiveFilters,
                 ) {
                     Text("Clear All Filters")
                 }
@@ -665,8 +667,15 @@ private fun FilterBottomSheet(
             ) {
                 Department.entries.forEach { dept ->
                     FilterChip(
-                        selected = dept in uiState.filterState.departments,
-                        onClick = { onToggleDepartment(dept) },
+                        selected = dept in draftFilter.departments,
+                        onClick = {
+                            val updated = if (dept in draftFilter.departments) {
+                                draftFilter.departments - dept
+                            } else {
+                                draftFilter.departments + dept
+                            }
+                            draftFilter = draftFilter.copy(departments = updated)
+                        },
                         label = { Text(dept.displayName) },
                     )
                 }
@@ -680,8 +689,8 @@ private fun FilterBottomSheet(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ActiveFilter.entries.forEach { activeOption ->
                     FilterChip(
-                        selected = uiState.filterState.activeFilter == activeOption,
-                        onClick = { onActiveFilterChange(activeOption) },
+                        selected = draftFilter.activeFilter == activeOption,
+                        onClick = { draftFilter = draftFilter.copy(activeFilter = activeOption) },
                         label = { Text(activeOption.displayName) },
                     )
                 }
@@ -694,24 +703,24 @@ private fun FilterBottomSheet(
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
-                    selected = uiState.filterState.employmentType == null,
-                    onClick = { onEmploymentTypeChange(null) },
+                    selected = draftFilter.employmentType == null,
+                    onClick = { draftFilter = draftFilter.copy(employmentType = null) },
                     label = { Text("All") },
                 )
                 EmploymentType.entries.forEach { type ->
                     FilterChip(
-                        selected = uiState.filterState.employmentType == type,
-                        onClick = { onEmploymentTypeChange(type) },
+                        selected = draftFilter.employmentType == type,
+                        onClick = { draftFilter = draftFilter.copy(employmentType = type) },
                         label = { Text(type.displayName) },
                     )
                 }
             }
 
             Button(
-                onClick = onDismiss,
+                onClick = { onApply(draftFilter) },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Apply (${uiState.totalFilteredCount} matches)")
+                Text("Apply ($matchCount matches)")
             }
         }
     }
