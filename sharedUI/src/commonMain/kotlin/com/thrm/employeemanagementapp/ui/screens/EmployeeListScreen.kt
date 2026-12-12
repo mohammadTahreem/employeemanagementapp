@@ -6,7 +6,6 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -117,7 +116,7 @@ fun EmployeeListScreen(
     modifier: Modifier = Modifier,
 ) {
     var showFilterSheet by remember { mutableStateOf(false) }
-    var showSortSheet by remember { mutableStateOf(false) }
+    var showSortMenu by remember { mutableStateOf(false) }
     var pendingDeleteEmployee by remember { mutableStateOf<Employee?>(null) }
 
     val listState = rememberLazyListState()
@@ -197,11 +196,22 @@ fun EmployeeListScreen(
                 }
             }
 
-            // Sort bottom sheet trigger button
-            IconButton(onClick = { showSortSheet = true }) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.Sort,
-                    contentDescription = "Sort employees",
+            // Modern anchored sort popup directly below sort button
+            Box {
+                IconButton(onClick = { showSortMenu = true }) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.Sort,
+                        contentDescription = "Sort employees",
+                    )
+                }
+                SortPopupMenu(
+                    expanded = showSortMenu,
+                    selectedSort = uiState.sortOption,
+                    onSortSelected = { option ->
+                        onSortOptionSelected(option)
+                        showSortMenu = false
+                    },
+                    onDismiss = { showSortMenu = false },
                 )
             }
         }
@@ -332,17 +342,6 @@ fun EmployeeListScreen(
                 }
             }
         }
-    }
-
-    if (showSortSheet) {
-        SortBottomSheet(
-            selectedSort = uiState.sortOption,
-            onSortSelected = { option ->
-                onSortOptionSelected(option)
-                showSortSheet = false
-            },
-            onDismiss = { showSortSheet = false },
-        )
     }
 
     if (showFilterSheet) {
@@ -616,98 +615,91 @@ fun ActiveStatusPill(isActive: Boolean, isDark: Boolean) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SortBottomSheet(
+private fun SortPopupMenu(
+    expanded: Boolean,
     selectedSort: SortOption,
     onSortSelected: (SortOption) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = "Sort Employees",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = "Choose how the employee directory is ordered",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(16.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 6.dp,
+        shadowElevation = 8.dp,
+        modifier = Modifier.width(248.dp),
+    ) {
+        Text(
+            text = "SORT BY",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        )
+        HorizontalDivider(modifier = Modifier.padding(bottom = 4.dp))
 
-            SortOption.entries.forEach { option ->
-                val isSelected = option == selectedSort
-                val leadingIcon = when (option) {
-                    SortOption.NAME_ASC, SortOption.NAME_DESC -> Icons.Outlined.SortByAlpha
-                    SortOption.JOINING_DATE_NEWEST, SortOption.JOINING_DATE_OLDEST -> Icons.Outlined.CalendarToday
-                    SortOption.SALARY_HIGH_LOW, SortOption.SALARY_LOW_HIGH -> Icons.Outlined.Paid
-                }
+        SortOption.entries.forEach { option ->
+            val isSelected = option == selectedSort
+            val leadingIcon = when (option) {
+                SortOption.NAME_ASC, SortOption.NAME_DESC -> Icons.Outlined.SortByAlpha
+                SortOption.JOINING_DATE_NEWEST, SortOption.JOINING_DATE_OLDEST -> Icons.Outlined.CalendarToday
+                SortOption.SALARY_HIGH_LOW, SortOption.SALARY_LOW_HIGH -> Icons.Outlined.Paid
+            }
 
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                    },
-                    border = if (isSelected) {
-                        BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-                    } else {
-                        null
-                    },
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (isSelected) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                } else {
+                    MaterialTheme.colorScheme.surface
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onSortSelected(option) },
+            ) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onSortSelected(option) },
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Icon(
-                                imageVector = leadingIcon,
-                                contentDescription = null,
-                                tint = if (isSelected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                text = option.displayName,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                            )
-                        }
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Outlined.Check,
-                                contentDescription = "Selected",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
+                        Icon(
+                            imageVector = leadingIcon,
+                            contentDescription = null,
+                            tint = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = option.displayName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                        )
+                    }
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Outlined.Check,
+                            contentDescription = "Selected",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
             }
