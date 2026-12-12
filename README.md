@@ -77,3 +77,12 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer ./gradlew :sharedLogic:
 # Link Compose Multiplatform iOS Simulator framework
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer ./gradlew :sharedUI:linkDebugFrameworkIosSimulatorArm64
 ```
+
+---
+
+## Deliverables
+
+- **GitHub Repository:** https://github.com/mohammadTahreem/employeemanagementapp
+- **Android Debug APK (v1.0.0):** https://github.com/mohammadTahreem/employeemanagementapp/releases/tag/v1.0.0
+- **Android Screen Recording:** *(Add link after recording)*
+- **iOS Screen Recording:** *(Add link after recording)*
