@@ -4,6 +4,9 @@
 > **Target Package:** `com.thrm.employeemanagementapp`  
 > **Modules:** `:sharedLogic`, `:sharedUI`, `:androidApp`, `:iosApp`
 
+- **Status:** Implemented across 7 incremental milestones.
+- **Centralized Dynamic Currency:** `AppCurrency` (defaulting to `USD` / `$`) persisted in DataStore and switchable from the TopAppBar across all screens and PDF reports.
+
 ---
 
 ## 1. Architecture & Module Design
